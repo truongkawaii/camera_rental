@@ -18,7 +18,7 @@ The project is designed to run entirely inside Docker. Do not install Node depen
 - Admin frontend: React 18, Vite, Tailwind CSS, React Router, Axios, Recharts, Lucide React
 - User frontend: Next.js 16, React 19, Tailwind CSS
 - Backend: Node.js, Express, PostgreSQL, JWT, Cloudinary image uploads
-- Infrastructure: Docker Compose, PostgreSQL 15, Nginx frontend container, optional pgAdmin
+- Infrastructure: Docker Compose, PostgreSQL 16, Nginx frontend container, optional pgAdmin
 
 ## Prerequisites
 
@@ -52,19 +52,19 @@ user: postgres
 password: postgres
 ```
 
-From the host machine, PostgreSQL is exposed at `localhost:5432`.
+From the host machine, PostgreSQL is exposed at `127.0.0.1:5433`.
 
 ## Common Commands
 
 Run commands inside containers:
 
 ```bash
-docker compose exec backend npm run seed
-docker compose exec backend npm run migrate
-docker compose exec backend npm run backfill:commission:dry-run
-docker compose exec backend npm run backfill:commission
-docker compose exec backend npm run reconcile:commission
-docker compose exec frontend npm run build
+# Isolated verification (no application database access)
+sh scripts/verify.sh all
+sh scripts/verify.sh integration
+
+# Build production UI images
+docker compose build frontend
 docker compose build user-frontend
 ```
 
@@ -181,3 +181,7 @@ To deploy the user frontend on Render, sync the Blueprint from this repository. 
 ## License
 
 MIT
+
+## Engineering guidance
+
+Start with [project overview](docs/project-overview.md), [architecture](docs/architecture.md), [feature map](docs/feature-map.md), and [verification](docs/verification.md). See [audit results and remaining risks](docs/engineering-audit.md).

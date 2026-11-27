@@ -1,0 +1,17 @@
+name: Verify
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Typecheck, lint, tests, and builds
+        run: sh scripts/verify.sh all
+      - name: Disposable PostgreSQL integration
+        if: success() || failure()
+        run: sh scripts/verify.sh integration
