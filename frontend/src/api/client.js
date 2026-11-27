@@ -186,6 +186,10 @@ export const getRentals = (page = 1, limit = 10, status = 'all', search = '', vi
 export const createRental = (data) => api.post('/rentals', data);
 export const updateRental = (id, data) => api.put(`/rentals/${id}`, data);
 export const updateRentalStatus = (id, status) => api.patch(`/rentals/${id}/status`, { status });
+export const requestRentalCancellation = (id, reason) => api.post(`/rentals/${id}/cancellation-requests`, { reason });
+export const getRentalCancellationHistory = (id) => api.get(`/rentals/${id}/cancellation-requests`);
+export const getRentalCancellationQueue = (page = 1) => api.get('/rentals/cancellation-requests', { params: { page } });
+export const reviewRentalCancellation = (id, requestId, decision, review_note) => api.post(`/rentals/${id}/cancellation-requests/${requestId}/review`, { decision, review_note });
 export const deleteRental = (id) => api.delete(`/rentals/${id}`);
 export const getCustomers = (page = 1, limit = 10, search = '', filterStatus = 'all') => api.get(`/customers?page=${page}&limit=${limit}&search=${search}&filterStatus=${filterStatus}`);
 export const createCustomer = (data) => api.post('/customers', data);

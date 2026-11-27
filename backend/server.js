@@ -8,6 +8,12 @@ const PORT = process.env.PORT || 5000;
 
 // Auto-run schema migration on startup
 async function runAutoMigration() {
+  // Controlled releases apply reviewed additive migrations explicitly. This flag
+  // skips schema.sql; DB_AUTO_INIT=false independently disables utils/db.js init.
+  if (process.env.DB_SCHEMA_AUTO_MIGRATE === 'false') {
+    console.log('Database schema auto-migration disabled');
+    return;
+  }
   try {
     const schemaPath = path.join(__dirname, 'schema.sql');
     if (fs.existsSync(schemaPath)) {

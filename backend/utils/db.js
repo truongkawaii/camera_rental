@@ -1,5 +1,6 @@
 // utils/db.js
 require('dotenv').config();
+const { RENTAL_CANCELLATION_SCHEMA } = require('./rentalCancellationSchema');
 const { Pool } = require('pg');
 const { v2: cloudinary } = require('cloudinary');
 
@@ -353,6 +354,8 @@ const initDB = async () => {
         ${AUDIT_COLUMNS}
       )
     `);
+
+    await pool.query(RENTAL_CANCELLATION_SCHEMA);
 
     // Commission rule sets
     await pool.query(`

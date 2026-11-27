@@ -708,6 +708,8 @@ const RentalList = React.memo(({
   isAdmin = false,
   readOnly = false,
   canQuickStatusEdit = false,
+  canCancelRental = () => false,
+  openCancellation,
   STATUS_MAP = {},
   equipment = [],
   openStatusModal,
@@ -743,6 +745,12 @@ const RentalList = React.memo(({
   isSaler = false,
 }) => {
   const isEmpty = !loading && rentals.length === 0;
+  const cancellationAction = rental => canCancelRental(rental) && (
+    <button onClick={() => openCancellation(rental)} title="Hủy đơn / lịch sử yêu cầu hủy" className="px-2 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-semibold hover:bg-rose-100">
+      {rental.cancellation_request?.status === 'pending' ? 'Chờ duyệt hủy' : rental.status === 'cancelled' ? 'Lịch sử hủy' : rental.cancellation_request?.status === 'rejected' ? 'Yêu cầu hủy bị từ chối' : isAdmin ? 'Hủy đơn' : 'Yêu cầu hủy'}
+    </button>
+  );
+
 
   const toggleSort = (field) => {
     const currentField = getSortField(sortKey);
@@ -881,6 +889,7 @@ const RentalList = React.memo(({
                     </div>
                   </div>
                   <StatusBadge status={rental.status} />
+                  {rental.cancellation_request?.status === 'pending' && <span className="text-[10px] text-amber-700 font-semibold">Chờ duyệt hủy</span>}
                   {view === 'overdue' && rental.status === 'pending' && (
                     <span className="text-[9px] font-bold text-orange-600 bg-orange-100 px-1.5 py-0.5 rounded whitespace-nowrap uppercase tracking-tight ml-1.5">
                       Trễ giao
@@ -1013,8 +1022,9 @@ const RentalList = React.memo(({
                   </p>
                 )}
               </div>
-              <div className="flex gap-2">
-                {canQuickStatusEdit && (
+              <div className="flex flex-wrap gap-2">
+                {cancellationAction(rental)}
+                {canQuickStatusEdit && (isAdmin || rental.status !== 'cancelled') && (
                   <button onClick={() => openStatusModal(rental)}
                     className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violet-50 text-violet-700 text-[11.5px] font-semibold hover:bg-violet-100 transition-colors">
                     <Edit2 size={13} /> Trạng thái
@@ -1217,6 +1227,7 @@ const RentalList = React.memo(({
                   {/* Trạng thái */}
                   <td className="px-2.5 py-4 bg-white border-y border-slate-100 text-center group-hover:border-blue-200 transition-colors">
                     <StatusBadge status={rental.status} compact={!view} />
+                    {rental.cancellation_request?.status === 'pending' && <div className="text-[10px] text-amber-700 font-semibold mt-1">Chờ duyệt hủy</div>}
                     {view === 'overdue' && rental.status === 'pending' && (
                       <span className="text-[9px] font-bold text-orange-600 bg-orange-100 px-1.5 py-0.5 rounded mt-1 whitespace-nowrap uppercase tracking-tight">
                         Trễ giao
@@ -1231,13 +1242,14 @@ const RentalList = React.memo(({
 
                   {/* Hành động */}
                   <td className="px-3 py-4 bg-white border-y border-r border-slate-100 rounded-r-2xl group-hover:border-blue-200 transition-colors">
-                    <div className="flex items-center justify-end gap-1.5">
-                      {canQuickStatusEdit && (
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      {canQuickStatusEdit && (isAdmin || rental.status !== 'cancelled') && (
                         <button onClick={() => openStatusModal(rental)} title="Trạng thái"
                           className="!w-9 !min-w-9 h-8 shrink-0 flex items-center justify-center rounded-xl bg-slate-50 text-slate-400 border border-slate-100 hover:bg-orange-50 hover:text-orange-500 hover:border-orange-200 transition-all">
                           <SlidersHorizontal size={14} />
                         </button>
                       )}
+                      {cancellationAction(rental)}
                       {!readOnly && <button onClick={() => openEditModal(rental)} title="Sửa"
                         className="!w-9 !min-w-9 h-8 shrink-0 flex items-center justify-center rounded-xl bg-slate-50 text-slate-400 border border-slate-100 hover:bg-blue-50 hover:text-blue-500 hover:border-blue-200 transition-all">
                         <Edit2 size={14} />

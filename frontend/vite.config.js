@@ -46,6 +46,16 @@ export default defineConfig({
       }
     })
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        // Keep application and dependency bundles below Workbox's default precache limit.
+        manualChunks(id) {
+          if (id.includes('/node_modules/')) return 'vendor';
+        }
+      }
+    }
+  },
   server: {
     port: 5173,
     proxy: {

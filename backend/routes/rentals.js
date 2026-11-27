@@ -16,8 +16,10 @@ const {
   recalculateSalerMonthTier
 } = require('../services/commissionService');
 const { getVNMonth } = require('../services/salesTierService');
+const { recordAdminCancellation, RentalCancellationError } = require('../services/rentalCancellationService');
 
 const router = express.Router();
+router.use(require('./rentalCancellations'));
 
 // Giới hạn giảm giá khi tạo/sửa đơn thuê
 const MAX_DISCOUNT_PERCENT = 10;
@@ -654,7 +656,12 @@ router.get('/', authenticate, async (req, res) => {
     const result = await pool.query(`
       SELECT 
         r.id, r.customer_id, r.equipment_id, r.start_date, r.start_period, r.end_date, r.end_period,
-        r.status, r.total_price, r.unit_price, r.unit_price_session, r.applied_day_price, r.used_discount_day_price,
+        r.status, (SELECT json_build_object('id',cr.id,'status',cr.status,'reason',cr.reason,
+          'requested_by',cr.requested_by,'requested_at',cr.requested_at,'reviewed_at',cr.reviewed_at,
+          'review_note',cr.review_note,'requested_by_name',COALESCE(cu.full_name,cu.username))
+          FROM rental_cancellation_requests cr LEFT JOIN users cu ON cu.id=cr.requested_by
+          WHERE cr.rental_id=r.id ORDER BY cr.id DESC LIMIT 1) AS cancellation_request,
+        r.total_price, r.unit_price, r.unit_price_session, r.applied_day_price, r.used_discount_day_price,
         r.discount_day_price, r.discount_day_threshold_snapshot, r.deposit_amount, r.notes, r.user_id, r.branch_id, r.pickup_branch_id, r.return_branch_id,
         r.handover_user_id,
         r.pickup_time, r.return_time, r.discount_amount, r.discount_type, r.code, r.order_number, r.inserted_at, r.inserted_by,
@@ -770,7 +777,12 @@ router.get('/:id', authenticate, async (req, res) => {
 
     const result = await pool.query(`
       SELECT 
-        r.*, c.name as customer_name, e.name as equipment_name, e.code as equipment_code,
+        r.*, (SELECT json_build_object('id',cr.id,'status',cr.status,'reason',cr.reason,
+          'requested_by',cr.requested_by,'requested_at',cr.requested_at,'reviewed_at',cr.reviewed_at,
+          'review_note',cr.review_note,'requested_by_name',COALESCE(cu.full_name,cu.username))
+          FROM rental_cancellation_requests cr LEFT JOIN users cu ON cu.id=cr.requested_by
+          WHERE cr.rental_id=r.id ORDER BY cr.id DESC LIMIT 1) AS cancellation_request,
+        c.name as customer_name, e.name as equipment_name, e.code as equipment_code,
         b.name as original_branch_name, pb.name as pickup_branch_name, rb.name as return_branch_name,
         COALESCE(hu.full_name, hu.username) as handover_user_name,
         COALESCE(
@@ -1017,13 +1029,17 @@ router.put('/:id', authenticate, async (req, res) => {
       JOIN customers c ON r.customer_id = c.id
       JOIN equipment e ON r.equipment_id = e.id
       LEFT JOIN users hu ON r.handover_user_id = hu.id
-      WHERE r.id = $1 AND r.is_deleted = false
+      WHERE r.id = $1 AND r.is_deleted = false FOR UPDATE OF r
     `, [id]);
     if (oldResult.rows.length === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Rental not found' });
     }
     const old = oldResult.rows[0];
+    if (status === 'cancelled' && old.status !== 'cancelled' && !hasRole(req.user, 'admin')) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Vui lòng dùng chức năng hủy đơn riêng. Nhân viên phải nhập lý do và chờ admin duyệt.' });
+    }
 
     const finalStartDate = start_date || old.start_date;
     const finalStartPeriod = start_period || old.start_period || 'sáng';
@@ -1063,6 +1079,11 @@ router.put('/:id', authenticate, async (req, res) => {
     if (hasRole(req.user, 'saler') && !hasRole(req.user, 'admin', 'camera_manager', 'investor') && old.user_id !== req.user.id) {
       await client.query('ROLLBACK');
       return res.status(403).json({ error: 'Bạn không có quyền chỉnh sửa đơn thuê của người khác.' });
+    }
+
+    if (old.status === 'cancelled' && status && status !== 'cancelled' && !hasRole(req.user, 'admin')) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Đơn đã hủy chỉ admin được mở lại.' });
     }
 
     // status restriction for saler
@@ -1249,6 +1270,10 @@ router.put('/:id', authenticate, async (req, res) => {
       await recalculateSalerMonthTier(client, old.user_id, getVNMonth(old.returned_at), req.user.id);
     }
 
+    if (statusToSave === 'cancelled' && old.status !== 'cancelled') {
+      await recordAdminCancellation(client, old, req.user, req.body.reason);
+    }
+
     await client.query('COMMIT');
     // logging diff
     const custRes = await pool.query('SELECT name FROM customers WHERE id=$1', [customer_id]);
@@ -1346,7 +1371,7 @@ router.put('/:id', authenticate, async (req, res) => {
     try {
       await client.query('ROLLBACK');
     } catch (_) {}
-    if (error instanceof ImageServiceError) {
+    if (error instanceof ImageServiceError || error instanceof RentalCancellationError) {
       return res.status(error.statusCode).json({ error: error.message });
     }
 
@@ -1377,7 +1402,7 @@ router.patch('/:id/status', authenticate, requireStatusManager, async (req, res)
         ) as is_owner_of_any_item
       FROM rentals r
       JOIN equipment e ON r.equipment_id = e.id
-      WHERE r.id=$1 AND r.is_deleted = false
+      WHERE r.id=$1 AND r.is_deleted = false FOR UPDATE OF r
     `, [id, req.user.id]);
     if (oldResult.rows.length === 0) {
       await client.query('ROLLBACK');
@@ -1392,6 +1417,11 @@ router.patch('/:id/status', authenticate, requireStatusManager, async (req, res)
       return res.status(403).json({ error: 'Bạn chỉ có quyền cập nhật trạng thái đơn thuê được phân công cho mình.' });
     }
     const { status: oldStatus, code: rentalCode } = oldResult.rows[0];
+    if (oldStatus === 'cancelled' && status !== 'cancelled' && !hasRole(req.user, 'admin')) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Đơn đã hủy chỉ admin được mở lại.' });
+    }
+
     const isManager = hasRole(req.user, 'camera_manager', 'investor');
     // Actual event timestamps for dashboard accuracy
     const returnedAtClause = (status === 'completed' && oldStatus !== 'completed') ? ', returned_at=NOW()' : '';
@@ -1492,7 +1522,7 @@ router.delete('/:id', authenticate, requireAdmin, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const delInfoRes = await client.query('SELECT status, user_id, returned_at FROM rentals WHERE id = $1', [id]);
+    const delInfoRes = await client.query('SELECT status, user_id, returned_at FROM rentals WHERE id = $1 FOR UPDATE', [id]);
     const delInfo = delInfoRes.rows[0] || {};
     // Soft delete related tasks
     await client.query('UPDATE tasks SET is_deleted = true, updated_at = NOW(), updated_by = $1 WHERE related_rental_id = $2', [req.user.id, id]);

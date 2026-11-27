@@ -11,6 +11,8 @@ import RentalList from './components/RentalList';
 import RentalModal from './components/RentalModal';
 import StatusModal from './components/StatusModal';
 import DeleteModal from './components/DeleteModal';
+import CancellationModal from './components/CancellationModal';
+import CancellationQueue from './components/CancellationQueue';
 
 // Utils
 import { formatDateTimeForInput, getAllImages } from '../../utils/formatters';
@@ -81,13 +83,16 @@ const Rentals = () => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [statusTarget, setStatusTarget] = useState(null);
+  const [cancellationTarget, setCancellationTarget] = useState(null);
   const [quickStatus, setQuickStatus] = useState('');
   const [savingStatus, setSavingStatus] = useState(false);
 
   const { toast, toasts, removeToast } = useToast();
   const { isAdmin, isCameraManager, isInvestor, isSaler, isDriver, hasRole, user } = useAuth();
   const canManageRentals = isCameraManager;
-  const canQuickStatusEdit = canManageRentals || hasRole('driver');
+  const canQuickStatusEdit = isAdmin || canManageRentals || hasRole('driver');
+  const canCancelRental = rental => !isInvestor && (isAdmin || isCameraManager || (isSaler && Number(rental.user_id) === Number(user?.id)) || (isDriver && Number(rental.handover_user_id) === Number(user?.id)));
+  const cancellationChanged = () => { setCancellationTarget(null); loadData(); };
 
   // Handle search debouncing
   useEffect(() => {
@@ -294,6 +299,11 @@ const Rentals = () => {
 
   const handleQuickStatusSave = async () => {
     if (!statusTarget) return;
+    if (quickStatus === 'cancelled') {
+      setCancellationTarget(statusTarget);
+      setStatusTarget(null);
+      return;
+    }
     setSavingStatus(true);
     try {
       await updateRentalStatus(statusTarget.id, quickStatus);
@@ -301,7 +311,7 @@ const Rentals = () => {
       setStatusTarget(null);
       loadData();
     } catch (error) {
-      toast.error('Cập nhật thất bại');
+      toast.error(error.response?.data?.error || 'Cập nhật thất bại');
     } finally {
       setSavingStatus(false);
     }
@@ -524,6 +534,8 @@ const Rentals = () => {
           </button>}
         </div>
 
+        {isAdmin && <CancellationQueue refreshKey={rentals} onChanged={loadData} toast={toast} STATUS_MAP={STATUS_MAP} />}
+
         <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
           <RentalList
             loading={loading}
@@ -531,6 +543,8 @@ const Rentals = () => {
             isAdmin={isAdmin}
             readOnly={isInvestor}
             canQuickStatusEdit={canQuickStatusEdit}
+            canCancelRental={canCancelRental}
+            openCancellation={setCancellationTarget}
             STATUS_MAP={STATUS_MAP}
             equipment={equipment}
             statusFilter={statusFilter}
@@ -690,6 +704,8 @@ const Rentals = () => {
         savingStatus={savingStatus}
         STATUS_MAP={STATUS_MAP}
       />
+
+      {cancellationTarget && <CancellationModal key={cancellationTarget.id} rental={cancellationTarget} isAdmin={isAdmin} onClose={() => setCancellationTarget(null)} onSaved={cancellationChanged} toast={toast} />}
 
       <DeleteModal
         target={deleteTarget}

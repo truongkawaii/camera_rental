@@ -3,7 +3,7 @@ const groups = {
   typecheck: [['user-fontend', ['npm', 'run', 'typecheck']]],
   lint: [['.', ['node', 'user-fontend/node_modules/eslint/bin/eslint.js', '--config', 'verification/eslint.config.mjs', 'backend', 'frontend/src', 'frontend/vite.config.js', 'verification']], ['user-fontend', ['npm', 'run', 'lint']]],
   test: [['backend', ['npm', 'test']]],
-  integration: [['backend', ['node', '--test', 'test/photoboothIntegration.test.js']]],
+  integration: [['backend', ['node', '--test', '--test-concurrency=1', 'test/photoboothIntegration.test.js', 'test/rentalCancellationIntegration.test.js']]],
   build: [['frontend', ['npm', 'run', 'build']], ['user-fontend', ['npm', 'run', 'build']]],
 };
 const selected = process.argv[2] || 'all';

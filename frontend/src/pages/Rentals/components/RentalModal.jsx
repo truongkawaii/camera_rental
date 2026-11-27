@@ -1503,18 +1503,20 @@ const RentalModal = ({
                             { value: 'pending', label: 'Chờ giao' },
                             { value: 'active', label: 'Đang thuê' },
                             { value: 'completed', label: 'Hoàn thành' },
-                            { value: 'cancelled', label: 'Đã hủy' }
+                            ...(editingItem?.status === 'cancelled' ? [{ value: 'cancelled', label: 'Đã hủy' }] : [])
                           ]}
                           value={formData.status || 'pending'}
                           onChange={(val) => setFormData({ ...formData, status: val })}
                           labelField="label"
                           valueField="value"
-                          disabled={!isAdmin && !isCameraManager && !isDriver}
+                          disabled={(!isAdmin && !isCameraManager && !isDriver) || (editingItem?.status === 'cancelled' && !isAdmin)}
                           className="h-[35px]"
                           buttonClassName="rounded-xl px-4 py-1 text-sm"
                         />
                       </div>
                     </div>
+
+                    {editingItem && <p className="text-xs text-gray-500 mt-2">Để hủy đơn, đóng cửa sổ này và dùng nút “Yêu cầu hủy” hoặc “Hủy đơn” trên danh sách.</p>}
 
                     {/* GHI CHÚ */}
                     <div className="relative group pt-3 border-t border-gray-50">

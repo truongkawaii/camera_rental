@@ -226,3 +226,21 @@ docker compose up -d --build
 # 3. Restart Nginx
 docker compose restart nginx
 ```
+
+
+## 10. Release duyệt huỷ đơn — 27/11/2026
+
+Release đang chạy: `cancellation-20261127T161806Z`. Backend/frontend dùng image có tag release riêng; PostgreSQL, volume dữ liệu và dịch vụ backup được giữ nguyên. Nginx chỉ reload cấu hình. Không commit/push hay kích hoạt workflow deploy tự động.
+
+Thư mục release trên server:
+`/home/locdo/camera-rental-releases/cancellation-20261127T161806Z`
+
+- `production-before.dump`: backup đầy đủ trước deploy, quyền truy cập hạn chế; đã thử restore thành công trong PostgreSQL 17 cô lập.
+- `state.json`, `migration-verification.log`: mã image, kết quả xác minh và hash dữ liệu cũ. Migration xác nhận 45 bảng/189.850 dòng không đổi.
+- `compose.release.json`: override image đang chạy, giữ nguyên biến môi trường production và tắt cả `DB_AUTO_INIT` lẫn `DB_SCHEMA_AUTO_MIGRATE`.
+- `compose.rollback.json`: image rollback đã chuẩn bị; cũng tắt auto-migration, không restore hoặc xoá dữ liệu.
+- `source-before.tar.gz`: source trước rollout; các file thay đổi của feature đã được cập nhật vào working tree trên server.
+
+Khi vận hành bản release này, dùng cả compose gốc và override release, cùng `--env-file /home/locdo/camera-rental-prod/deploy/.env`. Không chạy lại hướng dẫn `git reset --hard`/deploy toàn bộ ở các mục cũ một cách máy móc: feature hiện nằm trong working tree chưa commit và image release riêng. Trước lần triển khai tiếp theo, cần đưa source đã review vào quy trình quản lý phiên bản và dùng migration được kiểm soát; không vô tình bật lại khởi tạo database tự động.
+
+Kiểm tra sau deploy chỉ đọc: HTTPS/API hoạt động, frontend/SW mới được phục vụ, admin đọc danh sách duyệt được, role nhân viên bị chặn. Không tạo hoặc huỷ đơn thử trên production.
